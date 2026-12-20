@@ -15,6 +15,14 @@ function gt_start()
             ["a monitor", gt_monitor], ["several at once", gt_several], ["single pictures", gt_single], ["bright colours", gt_hdr], ["a window that says no", gt_private], ["the picker", gt_picker], ["what it costs", gt_cost]);
     }
     array_push(_p, ["the end", gt_end]);
+    // GMSCREENCAPTURE_ONLY=the_pointer,the_picker: only these parts (and the helper's), for a short run while a person waits
+    var _only = environment_get_variable("GMSCREENCAPTURE_ONLY");
+    if (_only != "")
+    {
+        var _want = string_split(_only, ","), _keep = [];
+        for (var _i = 0; _i < array_length(_p); _i++) if (_p[_i][0] == "the helper" || array_contains(_want, string_replace_all(_p[_i][0], " ", "_"))) array_push(_keep, _p[_i]);
+        _p = _keep;
+    }
     _t.parts = _p;
 }
 
@@ -29,7 +37,7 @@ function gt_step()
         var _w = _t.wait;
         if (!_w())
         {
-            if (get_timer() - _t.time < 90000000) return;
+            if (get_timer() - _t.time < (gt_person() ? 400000000 : 90000000)) return;
             gt_ok(false, "this never ended");
         }
         _t.wait = undefined;
@@ -190,11 +198,13 @@ function gt_inside()
 /// A surface's pixels: at(x, y) gives [r, g, b, a]
 function GtPixels(_surface) constructor
 {
-    w = surface_get_width(_surface);
-    h = surface_get_height(_surface);
-    wide = surface_get_format(_surface) == surface_rgba16float;
-    buf = buffer_create(w * h * (wide ? 8 : 4), buffer_fixed, 1);
-    buffer_get_surface(buf, _surface, 0);
+    // no picture (-1): no pixels, so every check of a colour fails instead of stopping the test
+    var _there = _surface != -1 && surface_exists(_surface);
+    w = _there ? surface_get_width(_surface) : 0;
+    h = _there ? surface_get_height(_surface) : 0;
+    wide = _there && surface_get_format(_surface) == surface_rgba16float;
+    buf = buffer_create(max(4, w * h * (wide ? 8 : 4)), buffer_fixed, 1);
+    if (_there) buffer_get_surface(buf, _surface, 0);
     static at = function(_x, _y)
     {
         if (_x < 0 || _y < 0 || _x >= w || _y >= h) return [-1, -1, -1, -1];
@@ -637,7 +647,9 @@ function gt_limit()
 /// How many pixels around the middle of the picture aren't the pattern's grey
 function gt_not_grey(_capture)
 {
-    var _p = new GtPixels(screen_capture_get_surface(_capture)), _n = 0;
+    var _b = screen_capture_get_surface(_capture), _n = 0;
+    if (_b == -1) { gt_log($"  no picture: state {screen_capture_get_state(_capture)}, {screen_capture_last_error()}, events {global.gt_state.events}, info {screen_capture_get_info(_capture)}"); return -1; }
+    var _p = new GtPixels(_b);
     for (var _y = 180; _y < 240; _y++) for (var _x = 290; _x < 350; _x++) if (!_p.is(_x, _y, #808080, gt_slack() + 4)) _n++;
     _p.free();
     return _n;
@@ -866,6 +878,9 @@ function gt_private()
         gt_do("private 0")]);
 }
 
+/// GMSCREENCAPTURE_PICKER=person: a person at the computer answers the system's picker, as the helper's note window asks (macOS)
+function gt_person() { return environment_get_variable("GMSCREENCAPTURE_PICKER") == "person"; }
+function gt_note(_text) { return gt_person() ? gt_do(_text == "" ? "note" : $"note {_text}") : gt_wait(0); }
 /// The system's own picker. The helper chooses its own window in it, where a system lets a program do that
 function gt_picker()
 {
@@ -883,8 +898,14 @@ function gt_picker()
             return true;
         },
         gt_wait(1500),
-        gt_do("pick"),
-        function(_s) { return gt_heard(ScreenCaptureEventType.Started) != undefined || gt_heard(ScreenCaptureEventType.Failed) != undefined || _s.ms > 8000; },
+        gt_person() ? gt_note("macOS now shows its list of windows to share. Please click the grey window GMScreenCapture pattern (and Share, if asked).") : gt_do("pick"),
+        function(_s)
+        {
+            var _done = gt_heard(ScreenCaptureEventType.Started) != undefined || gt_heard(ScreenCaptureEventType.Failed) != undefined || _s.ms > (gt_person() ? 120000 : 8000);
+            if (_done && gt_person()) gt_log($"  first picker after {round(_s.ms)} ms: state {screen_capture_get_state(_s.cap)}, events {global.gt_state.events}");
+            return _done;
+        },
+        gt_note(""),
         gt_wait(500),
         function(_s)
         {
@@ -902,8 +923,14 @@ function gt_picker()
             return true;
         },
         gt_wait(1500),
-        gt_do("cancel"),
-        gt_until(ScreenCaptureEventType.Failed, 8000),
+        gt_person() ? gt_note("Thank you. Now please press Esc, to close the list without choosing anything.") : gt_do("cancel"),
+        function(_s)
+        {
+            var _done = gt_heard(ScreenCaptureEventType.Failed) != undefined || gt_heard(ScreenCaptureEventType.Started) != undefined || _s.ms > (gt_person() ? 120000 : 8000);
+            if (_done && gt_person()) gt_log($"  second picker after {round(_s.ms)} ms: state {screen_capture_get_state(_s.cap)}, events {global.gt_state.events}");
+            return _done;
+        },
+        gt_note(""),
         function(_s)
         {
             var _e = gt_heard(ScreenCaptureEventType.Failed);

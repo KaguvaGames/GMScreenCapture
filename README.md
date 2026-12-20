@@ -76,7 +76,8 @@ GameMaker LTS 2026 (runtime 2024.14.4.268):
 |---|---|---|---|
 | Windows | 253 passed, 0 failed (7 runs in a row) | 232 passed, 0 failed; the pointer switched 80 times, each seen within 47 ms; Desktop Duplication 43, 0 failed; 16-bit pictures 207, 0 failed | Windows 10 (19041), a 4K monitor, Intel graphics |
 | Linux X11 | 245 passed, 0 failed, 2 can't be checked there | 270 passed, 0 failed | Ubuntu 24.04 in a virtual machine, software graphics; the portal's way with a made-up portal and a real PipeWire stream |
-| macOS | 106 passed, 0 failed, 3 not checked | 17 passed, 0 failed, 2 not checked | macOS 27, **screen locked and without the recording permission**: only the program's own window |
+| macOS, with the permission | 241 passed in one whole run; the pointer part, fixed after it, then 3 runs of 10 passed, 0 failed; the system's picker with a person's click: the picked window's pattern right | 381 passed, 0 failed, 1 not checked (screen unlocked, no permission) | macOS 27 on an M1, one 1920 x 1080 monitor (scale 1); the permission was given by a person for the test app only, and taken back after it |
+| macOS, locked, no permission | 106 passed, 0 failed, 3 not checked | 17 passed, 0 failed, 2 not checked | the same Mac, screen locked: only the program's own window |
 | HTML5 | 109 passed, 0 failed | 100 passed, 0 failed | Edge without a window, capturing a tab |
 | Android | 60 passed, 0 failed ("not supported") | | Emulator |
 | iOS | 60 passed, 0 failed ("not supported") | | Simulator |
@@ -90,14 +91,16 @@ GameMaker LTS 2026 (runtime 2024.14.4.268):
 | Windows, Desktop Duplication, monitor 3840 x 2160 (only used where Windows.Graphics.Capture is missing) | 18 ms | 17 ms | 17 ms |
 | Linux, window 954 x 720 (software graphics) | 2.6 ms | 1.8 ms | 3.4 ms |
 | Linux, monitor 1020 x 765 (software graphics) | 2.6 ms | 2.0 ms | 4.0 ms |
+| macOS, window 1280 x 720 | 0.07 ms | 0.01 ms | 0.11 ms |
+| macOS, monitor 1920 x 1080 | 0.20 ms | 0.01 ms | 0.37 ms |
 | Edge, tab 2480 x 1146 | 4 to 9 ms | | |
 
-In these measurements Windows gave 60 pictures a second, Linux and Edge about 30. macOS could not be measured on a locked screen.
+In these measurements Windows and macOS gave 60 pictures a second, Linux and Edge about 30.
 
 ### Never tried
 
-- **macOS with the permission given:** other programs' windows, monitors, the system's picker, the events for a closed, resized or minimised window of
-  another program, and a running picture.
+- **macOS:** several monitors, a sharp (Retina) screen, a real HDR screen, an Intel Mac, macOS older than 27. The whole run with the permission was
+  done once; the parts that failed in it for reasons of the test (the pointer, the picker) were run again on their own, not the whole run.
 - **Linux:** a Wayland desktop, a real desktop's portal dialog, a real graphics card.
 - **A real HDR screen** on any system, several monitors, a monitor with a scale other than 1, Windows 11, a computer with two graphics cards.
 - **Browsers:** Chrome, Firefox and Safari, the real dialog answered by a person, capturing a window or a monitor instead of a tab.
@@ -109,6 +112,10 @@ On Windows, inside the GameMaker demo, between 46 and 60 of a window's 60 pictur
 library alone, in a small test program, got all 60 in every run, and counted that it took every picture Windows sent. Why the game gets fewer
 was not found.
 
+On macOS, the second picker of the self-test (opened right after the first one was used and stopped) gave `Started` with the game's own window
+0.2 seconds after it opened, before the person pressed Esc; the list did show. Only the game's own window was in it, which macOS always allows, so no
+other program's picture came. Why macOS answered by itself, and whether a game sees this outside the test, was not found.
+
 ## Limits
 
 - Windows: a minimised window sends no new pictures (the last one stays; you get `Minimised`). Windows 10 draws a yellow border around what is captured.
@@ -117,6 +124,8 @@ was not found.
   laptops with two graphics cards.
 - macOS: the player must allow *Screen & System Audio Recording* for the game in System Settings and start it again. Without it, only the game's own
   windows (macOS 14.4) and what the player picks in the system's picker work. macOS asks again from time to time.
+- macOS: the lists hold ordinary windows only (not windows kept above the others, menus or the Dock). A window its program hid is listed as
+  minimised: macOS shows no difference between the two.
 - Linux X11: the picture goes through main memory, so large windows cost more. A minimised window shows its last picture.
 - Wayland: no lists, and windows have no minimised state.
 - Browsers: the player chooses again each time; no lists, no HDR, no minimised state. Phones' browsers have no screen capture. Firefox and Safari

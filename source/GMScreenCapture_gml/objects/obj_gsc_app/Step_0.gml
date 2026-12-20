@@ -23,7 +23,7 @@ if (scene != undefined) scene.clean();
 scene = undefined;
 if (global.gt_state.helper) gt_ask("quit");
 screen_capture_shutdown();
-var _t = global.gt_state, _text = $"{screen_capture_get_version()}, on os {os_type}, browser {os_browser}\n", _result = _t.failed == 0 && _t.passed > 20 ? "PASS" : "FAIL";
+var _t = global.gt_state, _text = $"{screen_capture_get_version()}, on os {os_type}, browser {os_browser}\n", _result = _t.failed == 0 && (_t.passed > 20 || environment_get_variable("GMSCREENCAPTURE_ONLY") != "") ? "PASS" : "FAIL";
 for (var _i = 0; _i < array_length(_t.lines); _i++) _text += _t.lines[_i] + "\n";
 write_log(_text + $"{_t.passed} passed, {_t.failed} failed, {_t.skipped} not checked\nRESULT={_result}\n");
 show_debug_message($"GSC: {_t.passed} passed, {_t.failed} failed, {_t.skipped} not checked RESULT={_result}");

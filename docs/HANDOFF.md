@@ -42,6 +42,14 @@ A source file copied back with an old date is not compiled again: touch it.
 - macOS: the capture service sends nothing while a window is minimised or closed, so a timer asks the system for the window's state. On a locked Mac no window
   is drawn: the first picture comes, changes don't.
 - macOS: a program's own closed window stays known to the system until the program drops it. It counts as minimised till then.
+- macOS with the permission (a person must give it): `bash tools/mac/gsc_test_app.sh` makes "GMScreenCapture Test.app" in `~/gsc_mactest`, the runner
+  under its own id. Give the permission to that app (System Settings > Privacy & Security > Screen & System Audio Recording, "+"), and never make it
+  again while the permission is wanted: the permission belongs to that signed copy. Then run `GSC_APP="$HOME/gsc_mactest/GMScreenCapture Test.app"
+  GSC_HELPER=1 GSC_ENV="GMSCREENCAPTURE_PICKER=person" bash tools/mac/gsc_run_mac.sh ~/gsc_mactest/work`. `tools/mac/gsc_helper.mm` is the other
+  program; its note window (hidden from capture) tells the person when to click in the system's picker. `GMSCREENCAPTURE_ONLY=the_pointer,the_picker`
+  runs only those parts; `BUILD_ONLY=1` and `NO_BUILD=1` split building from running, so a person waits less.
+- macOS helper traps: the lists hold layer-0 windows only, so the helper never raises its pattern above the normal level; and AppKit keeps a closed
+  window alive (listed as hidden) while anything holds it, so the helper's `close` starts the helper again in the same process.
 - Windows: a capture's pool must be made again when the window changes size, on the thread that made it and the device object (`0x8001010E` otherwise).
   So each capture has one thread that makes, uses and closes every object of Windows. Windows' own threads only leave a note there.
 - Windows calls `FrameArrived` with a lock of its own held. Never call into Windows.Graphics.Capture with a lock that this callback also takes: it hung.

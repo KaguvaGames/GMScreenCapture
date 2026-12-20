@@ -48,10 +48,11 @@ static std::vector<uint8_t> look(int cap, int& w, int& h) {
     std::vector<uint8_t> px((size_t)w * h * 4); glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); same(glGetError(), 0, "OpenGL error");
     glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0); glDeleteFramebuffersEXT(1, &f); glDeleteTextures(1, &t); return px;
 }
+// up to 8 off: on an unlocked screen macOS turns the colours through the screen's profile and back (blue came as 6 0 255)
 static void check(int cap, int cw, int ch, double scale, const char* what) {
     int w, h; auto px = look(cap, w, h); if (px.empty()) return;
     const int top = h - (int)(ch * scale); int wrong = 0, worst = 0; std::string first;
-    auto at = [&](double x, double y, uint32_t c) { const uint8_t* p = &px[((size_t)(top + y * scale) * w + (size_t)(x * scale)) * 4]; int d = 0; for (int k = 0; k < 3; k++) d = std::max(d, std::abs(p[k] - (int)(c >> (16 - 8 * k) & 255))); worst = std::max(worst, d); if ((d > 3 || p[3] != 255) && !wrong++) { char s[99]; snprintf(s, 99, "%g,%g is %d %d %d %d, not %06x", x, y, p[0], p[1], p[2], p[3], c); first = s; } };
+    auto at = [&](double x, double y, uint32_t c) { const uint8_t* p = &px[((size_t)(top + y * scale) * w + (size_t)(x * scale)) * 4]; int d = 0; for (int k = 0; k < 3; k++) d = std::max(d, std::abs(p[k] - (int)(c >> (16 - 8 * k) & 255))); worst = std::max(worst, d); if ((d > 8 || p[3] != 255) && !wrong++) { char s[99]; snprintf(s, 99, "%g,%g is %d %d %d %d, not %06x", x, y, p[0], p[1], p[2], p[3], c); first = s; } };
     at(5, 5, 0xff0000); at(38, 38, 0xff0000); at(cw - 6, 5, 0x00ff00); at(20, ch - 20, 0x0000ff); at(cw - 20, ch - 20, 0xffff00); at(45, 20, 0x808080);
     for (int i = 0; i < 16; i++) at(68 + i * 16, 70, i * 17 * 0x010101);
     for (int i = 0; i < 8; i++) at(68 + i * 16, 100, swatch[i]);
