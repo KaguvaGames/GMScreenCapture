@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMScreenCapture_Tools",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMScreenCapture_Tools",
+  "parent":{"name":"Scripts","path":"folders/Demo/Scripts.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

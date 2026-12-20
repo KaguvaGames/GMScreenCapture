@@ -1,0 +1,10 @@
+# build trees
+**/source/out/
+**/source/build/
+output/
+# binaries built by CMake into the extension folder
+source/GMScreenCapture_gml/extensions/GMScreenCapture/*.pdb
+source/GMScreenCapture_gml/extensions/GMScreenCapture/*.lib
+source/GMScreenCapture_gml/extensions/GMScreenCapture/*.exp
+.DS_Store
+_work/

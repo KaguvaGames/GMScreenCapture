@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<!-- The page the HTML5 autotest captures: the same test pattern as demo_pattern in scr_gsc_demo, 800x450 -->
+<html><head><meta charset="utf-8"><title>GMScreenCapture pattern</title><style>html,body{margin:0;background:#808080;overflow:hidden}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas><script>
+var c = document.getElementById("c"), g = c.getContext("2d", { alpha: false }), w = 0, h = 0, n = 0;
+function box(x, y, bw, bh, rgb) { g.fillStyle = rgb; g.fillRect(x, y, bw, bh); }
+function all() { // in the screen's real pixels, and again when the browser changes the size (its "sharing" bar takes some)
+    var k = devicePixelRatio;
+    w = c.width = Math.round(innerWidth * k); h = c.height = Math.round(innerHeight * k);
+    c.style.width = w / k + "px"; c.style.height = h / k + "px";
+    box(0, 0, w, h, "#808080"); box(0, 0, 40, 40, "#f00"); box(w - 40, 0, 40, 40, "#0f0"); box(0, h - 40, 40, 40, "#00f"); box(w - 40, h - 40, 40, 40, "#ff0");
+    for (var i = 0; i < 16; i++) box(60 + i * 16, 60, 16, 20, "rgb(" + [i * 17, i * 17, i * 17] + ")");
+    ["#c86432", "#0a141e", "#faf0e6", "#8000ff", "#008080", "#ff8000", "#404040", "#010203"].forEach(function (s, k) { box(60 + k * 16, 90, 16, 20, s); });
+    for (i = 0; i < 64; i++) box(60 + i, 120, 1, 20, i % 2 ? "#000" : "#fff");
+}
+(function tick() {
+    if (w !== Math.round(innerWidth * devicePixelRatio) || h !== Math.round(innerHeight * devicePixelRatio)) { all(); console.log("pattern " + w + "x" + h + " at " + devicePixelRatio); }
+    n++; for (var k = 0; k < 16; k++) box(60 + k * 12, 150, 12, 16, n >> k & 1 ? "#fff" : "#000"); requestAnimationFrame(tick);
+})();
+</script></body></html>

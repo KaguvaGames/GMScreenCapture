@@ -1,0 +1,356 @@
+[gml_api]
+module GMScreenCapture;
+
+// GMScreenCapture: a monitor or another program's window, live, as a surface of the game.
+//
+//   Windows   Windows.Graphics.Capture (Windows 10 1903 and newer); Desktop Duplication on older ones (monitors only)
+//   macOS     ScreenCaptureKit (macOS 12.3 and newer)
+//   Linux     X11: shared memory; Wayland: the desktop portal and PipeWire
+//   HTML5     getDisplayMedia
+//   Android, iOS   every function answers NotSupported
+//
+// Nothing is captured before the game calls a start function, nothing is sent or saved anywhere, the system's own border, sign and
+// question are never hidden, and a window that asks not to be captured stays black or missing.
+//
+// Flow: h = screen_capture_start_window(id, undefined, callback), then in every step screen_capture_update(h), then
+// screen_capture_draw(h, x, y, w, h) or screen_capture_get_surface(h); at the end screen_capture_stop(h). Update, draw, get_surface
+// and the single pictures are GML: scripts/GMScreenCapture_Tools.
+//
+// Functions that do something return a ScreenCaptureError (Ok = 0, failures < 0). The start functions return a handle (> 0) or such a
+// failure. Events come through the callback, on the game's thread, in a later frame. There is no callback per picture.
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+enum ScreenCaptureError : int32
+{
+    Ok = 0,
+    NotSupported = -1,      // this system can't do it: screen_capture_last_error() says why
+    InvalidArgument = -2,
+    InvalidHandle = -3,     // no such capture (never started, or stopped)
+    PermissionNeeded = -4,  // the player must allow it in the system's settings first: screen_capture_request_permission()
+    Cancelled = -5,         // the player closed the system's picker, or said no
+    NotFound = -6,          // no such monitor or window (any more)
+    Busy = -7,              // the system's picker is already open
+    NeedsClick = -8,        // HTML5: a browser only asks right after a click or a key press
+    NoGraphics = -9,        // the game's graphics device is missing, or no surface is the target
+    NoPicture = -10,        // no picture has arrived yet
+    Failed = -11            // the system refused: screen_capture_last_error() has the details
+}
+
+[global, bind = typed_gml]
+enum ScreenCaptureKind : int32
+{
+    Unknown = 0,   // the player picked it and the system doesn't tell
+    Monitor = 1,
+    Window = 2,
+    Tab = 4        // HTML5: a tab of the browser
+}
+
+[global, bind = typed_gml]
+enum ScreenCaptureState : int32
+{
+    Closed = 0,     // no such capture
+    Starting = 1,   // the system's picker is open, or the first picture is on its way
+    Running = 2,
+    Minimised = 3,  // the window is minimised: the last picture stays
+    Ended = 4       // the window was closed, the monitor unplugged, or the player stopped it. The last picture stays until stop
+}
+
+// ScreenCaptureEvent.type
+[global, bind = typed_gml]
+enum ScreenCaptureEventType : int32
+{
+    Started = 0,     // the first picture is there: width and height are known
+    Resized = 1,     // the window or monitor has another size
+    Minimised = 2,
+    Restored = 3,
+    Ended = 4,       // it is over: see ScreenCaptureState.Ended
+    Failed = 5       // it never started, or the system stopped it with an error: see error and message
+}
+
+// screen_capture_get_backend
+[global, bind = typed_gml]
+enum ScreenCaptureBackend : int32
+{
+    None = 0,
+    GraphicsCapture = 1,      // Windows.Graphics.Capture
+    DesktopDuplication = 2,   // older Windows
+    ScreenCaptureKit = 3,
+    X11 = 4,
+    Portal = 5,               // Linux: xdg-desktop-portal and PipeWire
+    Browser = 6
+}
+
+// screen_capture_supports
+[global, bind = typed_gml]
+enum ScreenCaptureFeature : int32
+{
+    Monitors = 0,       // screen_capture_get_monitors tells what there is, screen_capture_start_monitor starts one
+    Windows = 1,        // the same for windows
+    Picker = 2,         // screen_capture_start_picker: the system's own picker
+    PointerChoice = 3,  // the mouse pointer can be left out
+    Hdr = 4,            // ScreenCaptureOptions.hdr
+    WindowState = 5     // Minimised and Restored are told
+}
+
+// screen_capture_get_permission
+[global, bind = typed_gml]
+enum ScreenCapturePermission : int32
+{
+    NotNeeded = 0,     // Windows, X11
+    Granted = 1,       // macOS: allowed
+    Missing = 2,       // macOS: not allowed (yet). The system's picker works without it on macOS 14 and newer
+    AsksEachTime = 3,  // Wayland, HTML5: the system's picker is the question
+    NotSupported = 4
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global]
+class `[[ScreenCaptureMonitor]]` prototype Object
+{
+    // For screen_capture_start_monitor. Good until the monitors change: don't save it
+    [field] property id : real { get; set; }
+    [field] property name : string { get; set; }
+    // Place and size in desktop pixels (macOS: in points), like window_get_x
+    [field] property x : int32 { get; set; }
+    [field] property y : int32 { get; set; }
+    [field] property width : int32 { get; set; }
+    [field] property height : int32 { get; set; }
+    // Pixels of the picture per unit of width: 2 on a Retina screen, 1 elsewhere
+    [field] property scale : real { get; set; }
+    // 0: unknown
+    [field] property refresh_rate : real { get; set; }
+    [field] property is_primary : bool { get; set; }
+    // HDR is switched on (Windows), or the screen shows brighter colours than white (macOS)
+    [field] property is_hdr : bool { get; set; }
+}
+
+[global]
+class `[[ScreenCaptureMonitorList]]` prototype Object
+{
+    // ScreenCaptureError
+    [field] property error : int32 { get; set; }
+    [field] property count : int32 { get; set; }
+    [field, type_hint = `ScreenCaptureMonitor[]`]
+    property monitors : gmval { get; set; }
+}
+
+[global]
+class `[[ScreenCaptureWindow]]` prototype Object
+{
+    // For screen_capture_start_window. Good while the window is open
+    [field] property id : real { get; set; }
+    // Can hold private things: show it to the player, send it nowhere. macOS: "" without the permission
+    [field] property title : string { get; set; }
+    // The program's name; "" when unknown
+    [field] property app : string { get; set; }
+    // Place and size in desktop pixels (macOS: in points), without shadows and invisible borders
+    [field] property x : int32 { get; set; }
+    [field] property y : int32 { get; set; }
+    [field] property width : int32 { get; set; }
+    [field] property height : int32 { get; set; }
+    [field] property is_minimised : bool { get; set; }
+    // A window of this game
+    [field] property is_own : bool { get; set; }
+}
+
+[global]
+class `[[ScreenCaptureWindowList]]` prototype Object
+{
+    // ScreenCaptureError
+    [field] property error : int32 { get; set; }
+    // Front to back, at most 1000
+    [field] property count : int32 { get; set; }
+    [field, type_hint = `ScreenCaptureWindow[]`]
+    property windows : gmval { get; set; }
+}
+
+// Every field is optional
+[global]
+class `[[ScreenCaptureOptions]]` prototype Object
+{
+    // Take at most this many pictures a second. 0 (the default): as many as the screen shows
+    [field, type_hint = `real?`]
+    property max_fps : gmval { get; set; }
+    // The mouse pointer in the picture. Default true
+    [field, type_hint = `bool?`]
+    property pointer : gmval { get; set; }
+    // Only this part, in pixels of the whole picture. Default: all of it
+    [field, type_hint = `int32?`]
+    property region_x : gmval { get; set; }
+    [field, type_hint = `int32?`]
+    property region_y : gmval { get; set; }
+    [field, type_hint = `int32?`]
+    property region_width : gmval { get; set; }
+    [field, type_hint = `int32?`]
+    property region_height : gmval { get; set; }
+    // A surface_rgba16float picture with brighter-than-white colours: linear light, 1 is the white of an ordinary screen (80 nits).
+    // Default false: an ordinary picture, also of an HDR screen
+    [field, type_hint = `bool?`]
+    property hdr : gmval { get; set; }
+}
+
+// The callback's only argument
+[global]
+class `[[ScreenCaptureEvent]]` prototype Object
+{
+    [field, type_hint = `ScreenCaptureEventType`]
+    property type : gmval { get; set; }
+    [field] property capture : int32 { get; set; }
+    // ScreenCaptureError
+    [field] property error : int32 { get; set; }
+    [field] property message : string { get; set; }
+    // The whole picture's size in pixels
+    [field] property width : int32 { get; set; }
+    [field] property height : int32 { get; set; }
+}
+
+// screen_capture_get_info
+[global]
+class `[[ScreenCaptureInfo]]` prototype Object
+{
+    // ScreenCaptureError
+    [field] property error : int32 { get; set; }
+    [field, type_hint = `ScreenCaptureState`]
+    property state : gmval { get; set; }
+    [field, type_hint = `ScreenCaptureKind`]
+    property kind : gmval { get; set; }
+    // The monitor's or window's name; "" when the system doesn't tell
+    [field] property name : string { get; set; }
+    // The whole picture, in pixels
+    [field] property source_width : int32 { get; set; }
+    [field] property source_height : int32 { get; set; }
+    // The part the game gets (the region, cut to what there is)
+    [field] property x : int32 { get; set; }
+    [field] property y : int32 { get; set; }
+    [field] property width : int32 { get; set; }
+    [field] property height : int32 { get; set; }
+    [field] property is_hdr : bool { get; set; }
+    // Pictures the system gave, pictures that reached the surface, and pictures left out because a newer one came first
+    [field] property pictures : real { get; set; }
+    [field] property shown : real { get; set; }
+    [field] property skipped : real { get; set; }
+    // Pictures a second that reached the surface, over the last second
+    [field] property fps : real { get; set; }
+    // Average time one picture costs the game's thread, and the extension's own thread, in milliseconds
+    [field] property game_ms : real { get; set; }
+    [field] property thread_ms : real { get; set; }
+    // true: the picture never left the graphics card
+    [field] property is_gpu : bool { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What there is
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global]
+function screen_capture_get_version() : string;
+
+// The last failure. Ok and "" when the last call went well
+[global]
+function screen_capture_last_error_code() : int32;
+
+[global]
+function screen_capture_last_error() : string;
+
+// Can anything be captured on this system?
+[global]
+function screen_capture_is_supported() : bool;
+
+// A ScreenCaptureFeature
+[global]
+function screen_capture_supports(feature : int32) : bool;
+
+// The ScreenCaptureBackend for monitors and windows picked by id (Wayland and HTML5: for the picker)
+[global]
+function screen_capture_get_backend() : int32;
+
+// A ScreenCapturePermission. Asks the player nothing
+[global]
+function screen_capture_get_permission() : int32;
+
+// macOS: the system's question, once; afterwards it only opens the question again when the player removed the game from the list. The
+// player must switch the game on in the settings and start it again. Returns a ScreenCapturePermission. Elsewhere it does nothing
+[global]
+function screen_capture_request_permission() : int32;
+
+[global, bind = typed_gml, type_hint = `ScreenCaptureMonitorList`]
+function screen_capture_get_monitors() : gmval;
+
+// The windows a person sees on the desktop, also minimised ones. with_own: also the game's own
+[global, bind = typed_gml, type_hint = `ScreenCaptureWindowList`]
+function screen_capture_get_windows(with_own : bool) : gmval;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Captures
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Each returns a handle (> 0), or a ScreenCaptureError. options: a ScreenCaptureOptions, or undefined
+[global]
+function screen_capture_start_monitor(id : real, [type_hint = `ScreenCaptureOptions?`] options : gmval, callback : func) : int32;
+
+[global]
+function screen_capture_start_window(id : real, [type_hint = `ScreenCaptureOptions?`] options : gmval, callback : func) : int32;
+
+// Opens the system's own picker: the player chooses. kinds: ScreenCaptureKind values added up, what to offer (0: everything). The
+// callback gets Started, or Failed with Cancelled. HTML5: call it right after a click
+[global]
+function screen_capture_start_picker(kinds : int32, [type_hint = `ScreenCaptureOptions?`] options : gmval, callback : func) : int32;
+
+// Ends it (also while the picker is open: its answer is thrown away). An event that was already on its way can still arrive in the next frame
+[global]
+function screen_capture_stop(capture : int32) : int32;
+
+// Ends every capture. Runs by itself at the end of the game
+[global, finish_fn]
+function screen_capture_shutdown() : unit;
+
+// A ScreenCaptureState
+[global]
+function screen_capture_get_state(capture : int32) : int32;
+
+// The size of the part the game gets; 0 before the first picture
+[global]
+function screen_capture_get_width(capture : int32) : int32;
+
+[global]
+function screen_capture_get_height(capture : int32) : int32;
+
+[global, bind = typed_gml, type_hint = `ScreenCaptureInfo`]
+function screen_capture_get_info(capture : int32) : gmval;
+
+// Changes the options while it runs. Width or height 0: the whole picture again
+[global]
+function screen_capture_set_region(capture : int32, x : int32, y : int32, width : int32, height : int32) : int32;
+
+[global]
+function screen_capture_set_max_fps(capture : int32, max_fps : real) : int32;
+
+[global]
+function screen_capture_set_pointer(capture : int32, visible : bool) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// For scripts/GMScreenCapture_Tools
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Windows: the game's Direct3D 11 device and context
+[global]
+function __screen_capture_set_graphics(device : real, context : real) : int32;
+
+// 1: a newer picture is there and due; 0: not; below 0: a ScreenCaptureError
+[global]
+function __screen_capture_poll(capture : int32, again : bool) : int32;
+
+// 1: the picture is a surface_rgba16float one
+[global]
+function __screen_capture_is_hdr(capture : int32) : int32;
+
+// Draws the picture over the whole of the surface that is the target now. mode 1 (HTML5): into the same one as last time
+[global]
+function __screen_capture_draw_target(capture : int32, mode : int32) : int32;
