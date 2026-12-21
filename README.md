@@ -138,6 +138,11 @@ other program's picture came. Why macOS answered by itself, and whether a game s
 The finished libraries are in the extension's folder. To change them: edit `spec.gmidl` and `src/`, run
 [extgen](https://github.com/YoYoGames/GMEXT-Tools) and then the scripts in `tools/`; see [docs/HANDOFF.md](docs/HANDOFF.md).
 
+## Support
+
+GMScreenCapture is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licence
 
 Free to use under the terms in [LICENSE](LICENSE). Parts by others: [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
