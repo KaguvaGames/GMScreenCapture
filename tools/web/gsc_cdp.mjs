@@ -6,7 +6,7 @@
 // The page asks for the rest itself, with console lines: "GSC: press " gets a real key press (a browser's dialog needs one),
 // "GSC: close the tab " closes the test pattern's tab. That tab (pattern.html) is the only one the browser is told to pick
 // GSC_GPU=1: with the real graphics card, where the software one is too slow.
-// Writes <outdir>/console.txt. Based on GameNetworkingSockets/tools/html5_check/cdp.mjs.
+// Writes <outdir>/console.txt.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
