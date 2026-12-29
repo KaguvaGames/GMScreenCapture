@@ -153,7 +153,7 @@ The finished libraries are in the extension's folder. To change them: edit `spec
 
 ## Support
 
-GMScreenCapture is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMScreenCapture is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licence
